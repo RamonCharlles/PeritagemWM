@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WM Hidráulica - Peritagem P.A GOLD</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.23/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        :root { --primary: #002D5E; --accent: #D4AF37; --success: #27ae60; --danger: #c0392b; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; margin: 0; padding: 10px; }
+        .container { max-width: 750px; margin: auto; background: white; border-radius: 12px; box-shadow: 0 5px 25px rgba(0,0,0,0.2); overflow: hidden; }
+        .header { background: var(--primary); color: white; padding: 20px; text-align: center; border-bottom: 5px solid var(--accent); }
+        .content { padding: 20px; }
+        .section-title { background: #eee; padding: 10px; border-left: 5px solid var(--primary); margin: 20px 0 15px; font-weight: bold; color: var(--primary); font-size: 0.9rem; }
+        
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px; }
+        label { display: block; font-size: 0.8rem; font-weight: bold; margin-bottom: 5px; color: #444; }
+        input, select, textarea { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; }
+
+        /* Blocos de Evidência */
+        .evidencia-item { background: #fafafa; border: 1px solid #ddd; padding: 15px; border-radius: 8px; margin-bottom: 15px; position: relative; }
+        .evidencia-item h4 { margin-top: 0; color: var(--primary); font-size: 0.9rem; }
+        .btn-add { background: var(--primary); color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; width: 100%; font-weight: bold; margin-bottom: 20px; }
+        
+        /* Orçamento */
+        .orc-row { display: grid; grid-template-columns: 3fr 1fr; gap: 10px; margin-bottom: 5px; }
+        
+        .footer-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; padding: 20px; background: #f8f9fa; }
+        button.main { border: none; padding: 18px; border-radius: 8px; font-weight: bold; color: white; cursor: pointer; font-size: 1rem; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h2 style="margin:0;">WM HIDRÁULICA</h2>
+        <small>Peritagem Técnica & Orçamento para <strong>P.A GOLD</strong></small>
+    </div>
+
+    <div class="content">
+        <div class="section-title">IDENTIFICAÇÃO</div>
+        <div class="grid">
+            <div><label>LAUDO Nº</label><input type="text" id="seq" readonly style="background:#eee; color:red; font-weight:bold;"></div>
+            <div><label>NOTA FISCAL (NF)</label><input type="text" id="nf"></div>
+            <div><label>COMPONENTE / TAG</label><input type="text" id="tag"></div>
+            <div><label>PERITO</label><input type="text" id="perito"></div>
+        </div>
+
+        <div class="section-title">EVIDÊNCIAS TÉCNICAS ENCONTRADAS</div>
+        <div id="container-evidencias">
+            </div>
+        <button class="btn-add" onclick="addEvidencia()">+ ADICIONAR NOVA EVIDÊNCIA</button>
+
+        <div class="section-title">ORÇAMENTO DE RECUPERAÇÃO</div>
+        <div id="container-orcamento">
+            <div class="orc-row">
+                <input type="text" class="orc-desc" placeholder="Ex: Brunimento de Camisa">
+                <input type="number" class="orc-val" placeholder="R$" onchange="updateTotal()">
+            </div>
+        </div>
+        <button class="btn-add" style="background:#666; margin-top:10px;" onclick="addOrcamento()">+ ADICIONAR ITEM AO ORÇAMENTO</button>
+        <h3 style="text-align:right">TOTAL: R$ <span id="total-txt">0,00</span></h3>
+    </div>
+
+    <div class="footer-btns">
+        <button class="main" style="background:var(--danger)" onclick="gerarPDF()">GERAR LAUDO E PDF</button>
+        <button class="main" style="background:var(--success)" onclick="enviarWhatsApp()">ENVIAR WHATSAPP</button>
+    </div>
+</div>
+
+<script>
+    const { jsPDF } = window.jspdf;
+    let evidenciaCount = 0;
+    const fotosData = {};
+
+    // Iniciar Sequencial
+    if(!localStorage.getItem('wm_seq')) localStorage.setItem('wm_seq', '5000');
+    document.getElementById('seq').value = "#" + localStorage.getItem('wm_seq');
+
+    function addEvidencia() {
+        const id = evidenciaCount++;
+        const html = `
+            <div class="evidencia-item" id="evid-${id}">
+                <h4>Evidência #${id + 1}</h4>
+                <label>Relato Técnico da Falha:</label>
+                <textarea class="relato" rows="2" placeholder="Descreva o problema encontrado..."></textarea>
+                <label style="margin-top:10px;">Imagens (Opcional):</label>
+                <input type="file" multiple accept="image/*" capture="camera" onchange="storeFotos(${id}, this)">
+            </div>
+        `;
+        document.getElementById('container-evidencias').insertAdjacentHTML('beforeend', html);
+    }
+
+    function storeFotos(id, input) {
+        fotosData[id] = [];
+        Array.from(input.files).forEach(file => {
+            const reader = new FileReader();
+            reader.onload = e => fotosData[id].push(e.target.result);
+            reader.readAsDataURL(file);
+        });
+    }
+
+    function addOrcamento() {
+        const html = `<div class="orc-row"><input type="text" class="orc-desc"><input type="number" class="orc-val" onchange="updateTotal()"></div>`;
+        document.getElementById('container-orcamento').insertAdjacentHTML('beforeend', html);
+    }
+
+    function updateTotal() {
+        let t = 0;
+        document.querySelectorAll('.orc-val').forEach(i => t += Number(i.value || 0));
+        document.getElementById('total-txt').innerText = t.toLocaleString('pt-BR', {minimumFractionDigits:2});
+    }
+
+    async function gerarPDF() {
+        const doc = new jsPDF();
+        const nLaudo = localStorage.getItem('wm_seq');
+        const nf = document.getElementById('nf').value;
+        const tag = document.getElementById('tag').value;
+
+        // Pág 1: LAUDO TÉCNICO
+        doc.setFillColor(0, 45, 94); doc.rect(0, 0, 210, 40, 'F');
+        doc.setTextColor(255); doc.setFontSize(18); doc.text("WM HIDRÁULICA - LAUDO TÉCNICO", 105, 20, {align:'center'});
+        doc.setFontSize(10); doc.text(`LAUDO Nº ${nLaudo} | CLIENTE: P.A GOLD | NF: ${nf}`, 105, 30, {align:'center'});
+
+        let y = 50;
+        doc.setTextColor(0); doc.setFontSize(12);
+        doc.text(`Componente: ${tag}`, 14, y); y += 10;
+        
+        // Loop de Evidências
+        const relatos = document.querySelectorAll('.relato');
+        relatos.forEach((r, i) => {
+            if(y > 250) { doc.addPage(); y = 20; }
+            doc.setFontSize(11); doc.setTextColor(0, 45, 94);
+            doc.text(`EVIDÊNCIA #${i+1}:`, 14, y);
+            doc.setFontSize(10); doc.setTextColor(50);
+            doc.text(r.value || "Sem descrição.", 14, y + 5, {maxWidth: 180});
+            y += 15;
+            
+            // Fotos da evidência
+            if(fotosData[i]) {
+                fotosData[i].forEach(img => {
+                    if(y > 220) { doc.addPage(); y = 20; }
+                    doc.addImage(img, 'JPEG', 14, y, 60, 45);
+                    y += 50;
+                });
+            }
+        });
+
+        // Pág 2: ORÇAMENTO E APROVAÇÃO
+        doc.addPage();
+        doc.setFillColor(0, 45, 94); doc.rect(0, 0, 210, 30, 'F');
+        doc.setTextColor(255); doc.text("ORÇAMENTO & APROVAÇÃO DO CLIENTE", 105, 18, {align:'center'});
+
+        const itens = [];
+        document.querySelectorAll('.orc-row').forEach(row => {
+            const d = row.querySelector('.orc-desc').value;
+            const v = row.querySelector('.orc-val').value;
+            if(d) itens.push([d, `R$ ${Number(v).toFixed(2)}`]);
+        });
+
+        doc.autoTable({
+            startY: 40, head: [['DESCRIÇÃO DO SERVIÇO', 'PREÇO']],
+            body: itens, foot: [['VALOR TOTAL ESTIMADO', `R$ ${document.getElementById('total-txt').innerText}`]],
+            theme: 'grid', headStyles: {fillColor: [0, 45, 94]}
+        });
+
+        // Campo de Aprovação
+        let finalY = doc.lastAutoTable.finalY + 30;
+        doc.setTextColor(0);
+        doc.text("__________________________________________", 105, finalY, {align:'center'});
+        doc.setFontSize(9);
+        doc.text("ASSINATURA DO CLIENTE (P.A GOLD)", 105, finalY + 5, {align:'center'});
+        doc.text("Ao assinar, o cliente aprova a execução dos serviços acima descritos.", 105, finalY + 12, {align:'center'});
+
+        doc.save(`Laudo_WM_${nLaudo}_PAGOLD.pdf`);
+        localStorage.setItem('wm_seq', Number(nLaudo) + 1);
+        alert("Laudo gerado com sucesso! O contador foi atualizado.");
+        location.reload();
+    }
+
+    function enviarWhatsApp() {
+        const n = document.getElementById('tag').value;
+        const msg = `*WM HIDRÁULICA*%0A*Assunto:* Peritagem concluída para P.A GOLD%0A*Componente:* ${n}%0A_O documento PDF com orçamento e fotos está anexo. Aguardamos aprovação para início do serviço._`;
+        window.open(`https://api.whatsapp.com/send?text=${msg}`, '_blank');
+    }
+
+    // Iniciar com uma evidência vazia
+    addEvidencia();
+</script>
+
+</body>
+</html>
